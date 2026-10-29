@@ -7,6 +7,7 @@
 void CAutoQueue::Run()
 {
 	static float flLastRequeueTime = 0.0f;
+	static float flDisconnectTime = -1.0f;
 	static bool bWasInGame = false;
 	static bool bQueuedFromRequeueIf = false;
 
@@ -16,23 +17,44 @@ void CAutoQueue::Run()
 	const bool bHasNetChannel = I::ClientState && I::ClientState->m_NetChannel;
 	const bool bStillAttachedToServer = bInGame || bIsConnected || bHasNetChannel;
 	const float flCurrentTime = I::GlobalVars->realtime;
+	if (bWasInGame && !bInGame)
+		flDisconnectTime = flCurrentTime;
 
 	if (!Vars::Misc::Queueing::AutoCasualQueue.Value)
 	{
 		bWasInGame = false;
 		bQueuedFromRequeueIf = false;
 		flLastRequeueTime = 0.0f;
+		flDisconnectTime = -1.0f;
 		return;
 	}
 
-	if (bIsLoadingMap && Vars::Misc::Queueing::RQLTM.Value)
+	if (bIsLoadingMap && (Vars::Misc::Queueing::RQLTM.Value || !bInGame))
 	{
-		if (I::TFPartyClient->BInQueueForMatchGroup(k_eTFMatchGroup_Casual_Default))
-			I::TFPartyClient->CancelMatchQueueRequest(k_eTFMatchGroup_Casual_Default);
+		bWasInGame = false;
 		bQueuedFromRequeueIf = false;
-		flLastRequeueTime = flCurrentTime;
+		flDisconnectTime = flCurrentTime;
 		return;
 	}
+
+	if (!bInGame && bStillAttachedToServer)
+	{
+		if (bWasInGame && Vars::Misc::Queueing::RQif.Value && Vars::Misc::Queueing::RQkick.Value)
+			flLastRequeueTime = 0.0f;
+		if (flDisconnectTime < 0.0f)
+			flDisconnectTime = flCurrentTime;
+		bWasInGame = false;
+		return;
+	}
+
+	if (!bInGame && flDisconnectTime >= 0.0f)
+	{
+		if (flCurrentTime - flDisconnectTime < 2.0f)
+			return;
+		flDisconnectTime = -1.0f;
+	}
+	else if (bInGame)
+		flDisconnectTime = -1.0f;
 
 	int nPlayerCount = 0;
 	bool bRequeueConditionMet = false;
@@ -84,8 +106,6 @@ void CAutoQueue::Run()
 		return;
 	}
 
-	if (bWasInGame && !bInGame && !bIsLoadingMap && Vars::Misc::Queueing::RQif.Value && Vars::Misc::Queueing::RQkick.Value)
-		flLastRequeueTime = 0.0f;
 	bWasInGame = bInGame;
 
 	if (bInGame && Vars::Misc::Queueing::RQif.Value && bRequeueConditionMet)
