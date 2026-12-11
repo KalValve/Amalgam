@@ -1497,20 +1497,6 @@ void CMenu::MenuMisc(int iTab)
 					FToggle(Vars::Misc::Queueing::AutoDumpProfiles, FToggleEnum::Left);
 					FSlider(Vars::Misc::Queueing::AutoDumpDelay, FSliderEnum::Right);
 				} EndSection();
-				if (Section("Requeue"))
-				{
-					FToggle(Vars::Misc::Queueing::RQif);
-					PushTransparent(!Vars::Misc::Queueing::RQif.Value);
-					{
-						FSlider(Vars::Misc::Queueing::RQplt);
-						FSlider(Vars::Misc::Queueing::RQpgt);
-						FToggle(Vars::Misc::Queueing::RQkick);
-						FToggle(Vars::Misc::Queueing::RQnoAbandon);
-						FToggle(Vars::Misc::Queueing::RQIgnoreFriends);
-						FToggle(Vars::Misc::Queueing::RQLTM);
-					}
-					PopTransparent();
-				} EndSection();
 				if (Section("Auto items"))
 				{
 					FDropdown(Vars::Misc::Automation::AutoItem::Enable);
@@ -3595,18 +3581,38 @@ void CMenu::MenuSettings(int iTab)
 
 			if (!I::EngineClient->IsConnected())
 			{
-				if (FButton("Unlock achievements", FButtonEnum::Left))
+				static bool bItemAchievements = false;
+				if (FButton("Unlock all", FButtonEnum::Left))
+				{
+					bItemAchievements = false;
 					OpenPopup("UnlockAchievements");
-				if (FButton("Lock achievements", FButtonEnum::Right | FButtonEnum::SameLine))
+				}
+				if (FButton("Unlock item", FButtonEnum::Right | FButtonEnum::SameLine))
+				{
+					bItemAchievements = true;
+					OpenPopup("UnlockAchievements");
+				}
+				if (FButton("Lock all", FButtonEnum::Left))
+				{
+					bItemAchievements = false;
 					OpenPopup("LockAchievements");
+				}
+				if (FButton("Lock item", FButtonEnum::Right | FButtonEnum::SameLine))
+				{
+					bItemAchievements = true;
+					OpenPopup("LockAchievements");
+				}
 
 				if (FBeginPopupModal("UnlockAchievements"))
 				{
-					FText("Do you really want to unlock all achievements?");
+					FText(bItemAchievements ? "Do you really want to unlock all item achievements?" : "Do you really want to unlock all achievements?");
 
 					if (FButton("Yes, unlock", FButtonEnum::Left))
 					{
-						F::Misc.UnlockAchievements();
+						if (bItemAchievements)
+							F::Misc.UnlockItemAchievements();
+						else
+							F::Misc.UnlockAchievements();
 						CloseCurrentPopup();
 					}
 					if (FButton("No", FButtonEnum::Right | FButtonEnum::SameLine))
@@ -3616,11 +3622,14 @@ void CMenu::MenuSettings(int iTab)
 				}
 				else if (FBeginPopupModal("LockAchievements"))
 				{
-					FText("Do you really want to lock all achievements?");
+					FText(bItemAchievements ? "Do you really want to lock all item achievements?" : "Do you really want to lock all achievements?");
 
 					if (FButton("Yes, lock", FButtonEnum::Left))
 					{
-						F::Misc.LockAchievements();
+						if (bItemAchievements)
+							F::Misc.LockItemAchievements();
+						else
+							F::Misc.LockAchievements();
 						CloseCurrentPopup();
 					}
 					if (FButton("No", FButtonEnum::Right | FButtonEnum::SameLine))

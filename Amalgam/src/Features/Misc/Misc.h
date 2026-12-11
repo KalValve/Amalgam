@@ -71,7 +71,9 @@ public:
 
 	void PingReducer();
 	void UnlockAchievements();
+	void UnlockItemAchievements();
 	void LockAchievements();
+	void LockItemAchievements();
 
 	int m_iWishCmdrate = -1;
 	int m_iWishUpdaterate = -1;

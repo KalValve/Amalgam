@@ -1,6 +1,8 @@
 #include "Misc.h"
 #include "../Configs/Configs.h"
 #include "AutoItem/AutoItem.h"
+#include <algorithm>
+#include <array>
 #include <fstream>
 #include <filesystem>
 
@@ -819,30 +821,63 @@ void CMisc::PingReducer()
 	}
 }
 
-void CMisc::UnlockAchievements()
+namespace
 {
-	const auto pAchievementMgr = U::Memory.CallVirtual<114, IAchievementMgr*>(I::EngineClient);
-	if (pAchievementMgr)
+	constexpr std::array<int, 38> kItemAchievementIDs = {
+		1036, 1037, 1038, 1136, 1137, 1138, 1236, 1237, 1238, 1336, 1337, 1338,
+		1437, 1438, 1439, 1537, 1538, 1539, 1637, 1638, 1639, 1735, 1736, 1737,
+		1801, 1802, 1803, 1901, 1902, 1906, 1909, 1910, 1911, 1912, 1928, 2006,
+		2212, 2412
+	};
+
+	void ProcessAchievements(bool bItems, bool bAward)
 	{
+		if (!I::EngineClient || !I::SteamUserStats)
+			return;
+
+		const auto pAchievementMgr = U::Memory.CallVirtual<114, IAchievementMgr*>(I::EngineClient);
+		if (!pAchievementMgr)
+			return;
+
 		I::SteamUserStats->RequestCurrentStats();
 		for (int i = 0; i < pAchievementMgr->GetAchievementCount(); i++)
-			pAchievementMgr->AwardAchievement(pAchievementMgr->GetAchievementByIndex(i)->GetAchievementID());
+		{
+			const auto pAchievement = pAchievementMgr->GetAchievementByIndex(i);
+			if (!pAchievement)
+				continue;
+
+			const int iAchievementID = pAchievement->GetAchievementID();
+			if (bItems && std::find(kItemAchievementIDs.begin(), kItemAchievementIDs.end(), iAchievementID) == kItemAchievementIDs.end())
+				continue;
+
+			if (bAward)
+				pAchievementMgr->AwardAchievement(iAchievementID);
+			else
+				I::SteamUserStats->ClearAchievement(pAchievement->GetName());
+		}
 		I::SteamUserStats->StoreStats();
 		I::SteamUserStats->RequestCurrentStats();
 	}
 }
 
+void CMisc::UnlockAchievements()
+{
+	ProcessAchievements(false, true);
+}
+
+void CMisc::UnlockItemAchievements()
+{
+	ProcessAchievements(true, true);
+}
+
 void CMisc::LockAchievements()
 {
-	const auto pAchievementMgr = U::Memory.CallVirtual<114, IAchievementMgr*>(I::EngineClient);
-	if (pAchievementMgr)
-	{
-		I::SteamUserStats->RequestCurrentStats();
-		for (int i = 0; i < pAchievementMgr->GetAchievementCount(); i++)
-			I::SteamUserStats->ClearAchievement(pAchievementMgr->GetAchievementByIndex(i)->GetName());
-		I::SteamUserStats->StoreStats();
-		I::SteamUserStats->RequestCurrentStats();
-	}
+	ProcessAchievements(false, false);
+}
+
+void CMisc::LockItemAchievements()
+{
+	ProcessAchievements(true, false);
 }
 
 

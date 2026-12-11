@@ -4,6 +4,7 @@
 #include "../Features/Output/Output.h"
 #include "../Features/NoSpread/NoSpreadHitscan/NoSpreadHitscan.h"
 #include "../Features/Misc/AutoVote/AutoVote.h"
+#include "../Features/Misc/AutoQueue/AutoQueue.h"
 #include "../Features/Aimbot/AutoHeal/AutoHeal.h"
 
 //#define DEBUG_VISUALS
@@ -29,6 +30,7 @@ MAKE_HOOK(CHLClient_DispatchUserMessage, U::Memory.GetVirtual(I::Client, 36), bo
 		msgData.SeekRelative(4);
 		const int iVoteID = msgData.ReadLong();
 		F::AutoVote.OnVoteEnd(iVoteID);
+		F::AutoQueue.OnVoteEnd(iVoteID, type == VotePass);
 		break;
 	}
 	case CallVoteFailed:
@@ -55,6 +57,7 @@ MAKE_HOOK(CHLClient_DispatchUserMessage, U::Memory.GetVirtual(I::Client, 36), bo
 		F::Output.UserMessage(msgData);
 		if (std::string(sReason).find("kick") != std::string::npos)
 		{
+			F::AutoQueue.OnKickVoteStart(iVoteID, iTarget);
 			F::AutoVote.OnVoteStart(iTeam, iVoteID, iCaller, iTarget);
 			F::Misc.OnVoteStart(iCaller, iTarget, sTarget);
 		}
