@@ -2,7 +2,7 @@
 #include "../../../Utils/Signatures/Signatures.h"
 #include <minwindef.h>
 
-MAKE_SIGNATURE(CMapLoadHelper, "engine.dll", "40 53 56 41 56 41 57", 0x0);
+MAKE_SIGNATURE(CMapLoadHelper, "engine.dll", "40 53 57 41 56 41 57 48 83 EC ? 48 63 FA 48 8B D9 83 FF 3F", 0x0);
 MAKE_SIGNATURE(_CMapLoadHelper, "engine.dll", "40 53 48 83 EC ? 48 8B D9 48 8B 49 ? 48 85 C9 74 ? E8 ? ? ? ? 48 8B 53", 0x0);
 MAKE_SIGNATURE(CMapLoadHelper_Init, "engine.dll", "48 89 5C 24 ? 57 48 83 EC ? 8B 05 ? ? ? ? 48 8B DA", 0x0);
 MAKE_SIGNATURE(CMapLoadHelper_Shutdown, "engine.dll", "48 83 EC ? 8B 05 ? ? ? ? FF C8", 0x0);
