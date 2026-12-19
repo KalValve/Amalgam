@@ -114,7 +114,7 @@ bool CNavBotSupplies::ShouldSearchHealth(CTFPlayer* pLocal, bool bLowPrio)
 	if (F::NavEngine.m_eCurrentPriority > PriorityListEnum::GetHealth)
 		return false;
 
-	float flHealthPercent = static_cast<float>(pLocal->m_iHealth()) / pLocal->GetMaxHealth();
+	float flHealthPercent = static_cast<float>(pLocal->m_iHealth()) / std::max(1, pLocal->GetMaxHealth());
 	bool bAlreadyGettingHealth = F::NavEngine.m_eCurrentPriority == PriorityListEnum::GetHealth || F::NavEngine.m_eCurrentPriority == PriorityListEnum::LowPrioGetHealth;
 
 	if (bAlreadyGettingHealth)
@@ -206,12 +206,7 @@ bool CNavBotSupplies::GetSupply(CUserCmd* pCmd, CTFPlayer* pLocal, Vector vLocal
 	else if (flDist <= 150.f)
 	{
 
-		if (F::NavEngine.m_eCurrentPriority != ePriority)
-		{
-			if (!F::NavEngine.NavTo(pSupplyData->m_vOrigin, ePriority))
-				F::NavEngine.m_eCurrentPriority = ePriority;
-		}
-		return true;
+		return F::NavEngine.NavTo(pSupplyData->m_vOrigin, ePriority);
 	}
 
 	return F::NavEngine.NavTo(pSupplyData->m_vOrigin, ePriority);
@@ -247,7 +242,7 @@ bool CNavBotSupplies::Run(CUserCmd* pCmd, CTFPlayer* pLocal, int iFlags)
 	const bool bActiveSupplyJob = bIsAmmo ? eCurrentPriority == PriorityListEnum::GetAmmo : bActiveHealthJob;
 
 	static Timer tStickySupplyLockTimer{};
-	const float flHealthPercent = static_cast<float>(pLocal->m_iHealth()) / pLocal->GetMaxHealth();
+	const float flHealthPercent = static_cast<float>(pLocal->m_iHealth()) / std::max(1, pLocal->GetMaxHealth());
 	const bool bNeedsHealthStill = flHealthPercent < (bLowPrio ? 0.92f : 0.9f);
 	const bool bCanKeepStickyLock = bIsAmmo || bNeedsHealthStill;
 

@@ -9,20 +9,19 @@ on:
     paths-ignore:
       - README.md
       - '**/*.md'
-      - '.github/workflows/**'
   pull_request:
     branches:
       - master
     paths-ignore:
       - README.md
       - '**/*.md'
-      - '.github/workflows/**'
 
 jobs:
   msbuild:
     runs-on: windows-latest
 
     strategy:
+      fail-fast: false
       matrix:
         configuration:
           - Release

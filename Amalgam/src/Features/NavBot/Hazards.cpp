@@ -116,6 +116,17 @@ float CHazards::GetCost(CNavArea* pArea) const
 	if (it == m_mAreaHazards.end()) return 0.f;
 
 	const auto& tHazard = it->second;
+	const auto eBlacklist = Vars::Misc::Movement::NavBot::Blacklist.Value;
+	const bool bPlayerHazard = tHazard.m_eKind == HazardKind::EnemyNormal
+		|| tHazard.m_eKind == HazardKind::EnemyDormant
+		|| tHazard.m_eKind == HazardKind::EnemyInvuln;
+	if (bPlayerHazard && !(eBlacklist & Vars::Misc::Movement::NavBot::BlacklistEnum::Players))
+		return 0.f;
+	if (!bPlayerHazard && !(eBlacklist & Vars::Misc::Movement::NavBot::BlacklistEnum::Sentries)
+		&& (tHazard.m_eKind == HazardKind::Sentry || tHazard.m_eKind == HazardKind::SentryMedium || tHazard.m_eKind == HazardKind::SentryLow))
+		return 0.f;
+	if (tHazard.m_eKind == HazardKind::Sticky && !(eBlacklist & Vars::Misc::Movement::NavBot::BlacklistEnum::Stickies))
+		return 0.f;
 	if (m_bIgnoreSentries
 		&& (tHazard.m_eKind == HazardKind::Sentry
 		|| tHazard.m_eKind == HazardKind::SentryMedium
@@ -150,6 +161,18 @@ void CHazards::SnapshotCosts(std::unordered_map<CNavArea*, float>& mOut) const
 	{
 		if (pArea == m_pStandingHazardArea)
 			continue;
+		const auto eBlacklist = Vars::Misc::Movement::NavBot::Blacklist.Value;
+		const bool bPlayerHazard = tHazard.m_eKind == HazardKind::EnemyNormal
+			|| tHazard.m_eKind == HazardKind::EnemyDormant
+			|| tHazard.m_eKind == HazardKind::EnemyInvuln;
+		if (bPlayerHazard && !(eBlacklist & Vars::Misc::Movement::NavBot::BlacklistEnum::Players))
+			continue;
+		if (!bPlayerHazard && !(eBlacklist & Vars::Misc::Movement::NavBot::BlacklistEnum::Sentries)
+			&& (tHazard.m_eKind == HazardKind::Sentry || tHazard.m_eKind == HazardKind::SentryMedium || tHazard.m_eKind == HazardKind::SentryLow))
+			continue;
+		if (tHazard.m_eKind == HazardKind::Sticky && !(eBlacklist & Vars::Misc::Movement::NavBot::BlacklistEnum::Stickies))
+			continue;
+
 		if (m_bIgnoreSentries
 			&& (tHazard.m_eKind == HazardKind::Sentry
 			|| tHazard.m_eKind == HazardKind::SentryMedium
@@ -218,7 +241,9 @@ void CHazards::Update(CTFPlayer* pLocal)
 void CHazards::UpdatePlayers(CTFPlayer* pLocal)
 {
 	const auto eBlMask = Vars::Misc::Movement::NavBot::Blacklist.Value;
-	if (!(eBlMask & Vars::Misc::Movement::NavBot::BlacklistEnum::Players))
+	const bool bEscapeDangerEnabled = Vars::Misc::Movement::NavBot::Preferences.Value
+		& Vars::Misc::Movement::NavBot::PreferencesEnum::EscapeDanger;
+	if (!(eBlMask & Vars::Misc::Movement::NavBot::BlacklistEnum::Players) && !bEscapeDangerEnabled)
 		return;
 
 	auto* pMap = F::NavEngine.GetNavMap();
@@ -293,7 +318,9 @@ static bool IsLocalIgnoredBySentry(CTFPlayer* pLocal, CObjectSentrygun* pSentry)
 void CHazards::UpdateBuildings(CTFPlayer* pLocal)
 {
 	const auto eBlMask = Vars::Misc::Movement::NavBot::Blacklist.Value;
-	if (!(eBlMask & Vars::Misc::Movement::NavBot::BlacklistEnum::Sentries))
+	const bool bEscapeDangerEnabled = Vars::Misc::Movement::NavBot::Preferences.Value
+		& Vars::Misc::Movement::NavBot::PreferencesEnum::EscapeDanger;
+	if (!(eBlMask & Vars::Misc::Movement::NavBot::BlacklistEnum::Sentries) && !bEscapeDangerEnabled)
 		return;
 
 	auto* pMap = F::NavEngine.GetNavMap();

@@ -8,6 +8,10 @@ bool CFakeLag::IsAllowed(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 	if (!pLocal->IsAlive() || pLocal->IsAGhost())
 		return false;
 
+	// Choking commands freezes/interferes with client-side taunt animation updates.
+	if (pLocal->IsTaunting())
+		return false;
+
 	if (m_bPreservingBlast)
 	{
 		G::PSilentAngles = true; // prevent unchoking while grounded

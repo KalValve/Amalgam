@@ -1,478 +1,100 @@
+#include "../SDK/SDK.h"
+
 #include "../Features/Players/PlayerUtils.h"
 
-#include "../ImGui/Menu/Menu.h"
-#include "../Output/Output.h"
-#include "../../SDK/Definitions/Types.h"
+MAKE_SIGNATURE(CTFPlayerPanel_GetTeam, "client.dll", "8B 91 ? ? ? ? 83 FA ? 74 ? 48 8B 05", 0x0);
+MAKE_SIGNATURE(vgui_Panel_SetBgColor, "client.dll", "89 91 ? ? ? ? C3 CC CC CC CC CC CC CC CC CC 48 8B 41", 0x0);
+MAKE_SIGNATURE(CTFTeamStatusPlayerPanel_Update_GetTeam_Call, "client.dll", "8B 9F ? ? ? ? 40 32 F6", 0x0);
+MAKE_SIGNATURE(CTFTeamStatusPlayerPanel_Update_SetBgColor_Call, "client.dll", "48 8B 8F ? ? ? ? 4C 8B 6C 24 ? 48 85 C9 0F 84 ? ? ? ? 40 38 B7", 0x0);
+MAKE_SIGNATURE(CTFTeamStatus_OnTick, "client.dll", "48 89 5C 24 ? 57 48 83 EC ? 48 8B 01 48 8B F9 FF 90 ? ? ? ? 48 8B CF 0F B6 D8", 0x0);
+MAKE_SIGNATURE(CVGui_RunFrame, "vgui2.dll", "48 8B C4 53 48 81 EC", 0x0);
 
-uint32_t CPlayerlistUtils::GetAccountID(int iIndex)
+static int s_iPlayerIndex;
+static void* s_pTeamStatus;
+
+static inline void SetScoreboardColor(int iIndex, Color_t& tColor)
 {
-	auto pResource = H::Entities.GetResource();
-	if (pResource && pResource->m_bValid(iIndex) && !pResource->IsFakePlayer(iIndex))
-		return pResource->m_iAccountID(iIndex);
-	return 0;
-}
-
-int CPlayerlistUtils::GetIndex(uint32_t uAccountID)
-{
-	auto pResource = H::Entities.GetResource();
-	if (!pResource)
-		return 0;
-	for (int n = 1; n <= I::EngineClient->GetMaxClients(); n++)
-	{
-		if (pResource->m_bValid(n) && !pResource->IsFakePlayer(n) && pResource->m_iAccountID(n) == uAccountID)
-			return n;
-	}
-	return 0;
-}
-
-PriorityLabel_t* CPlayerlistUtils::GetTag(int iID)
-{
-	if (iID > -1 && iID < m_vTags.size())
-		return &m_vTags[iID];
-
-	return nullptr;
-}
-
-int CPlayerlistUtils::GetTag(const std::string& sTag)
-{
-	auto uHash = FNV1A::Hash32(sTag.c_str());
-
-	int iID = -1;
-	for (auto& tTag : m_vTags)
-	{
-		iID++;
-		if (uHash == FNV1A::Hash32(tTag.m_sName.c_str()))
-			return iID;
-	}
-
-	return -1;
-}
-
-
-
-void CPlayerlistUtils::AddTag(uint32_t uAccountID, int iID, bool bSave, const char* sName, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	if (!uAccountID)
+	if (iIndex == I::EngineClient->GetLocalPlayer())
+		tColor = Vars::Colors::Local.Value;
+	else if (H::Entities.IsFriend(iIndex))
+		tColor = F::PlayerUtils.m_vTags[F::PlayerUtils.TagToIndex(FRIEND_TAG)].m_tColor;
+	else if (H::Entities.InParty(iIndex))
+		tColor = F::PlayerUtils.m_vTags[F::PlayerUtils.TagToIndex(PARTY_TAG)].m_tColor;
+	else if (auto pTag = F::PlayerUtils.GetSignificantTag(iIndex))
+		tColor = pTag->m_tColor;
+	else
 		return;
 
-	if (!HasTag(uAccountID, iID))
-	{
-		mPlayerTags[uAccountID].push_back(iID);
-		m_bSave = bSave;
-		if (auto pTag = GetTag(iID); pTag && sName)
-			F::Output.TagsChanged(sName, "Added", pTag->m_tColor.ToHexA().c_str(), pTag->m_sName.c_str());
-	}
-}
-void CPlayerlistUtils::AddTag(int iIndex, int iID, bool bSave, const char* sName, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	AddTag(GetAccountID(iIndex), iID, bSave, sName, mPlayerTags);
-}
-void CPlayerlistUtils::AddTag(uint32_t uAccountID, int iID, bool bSave, const char* sName)
-{
-	AddTag(uAccountID, iID, bSave, sName, m_mPlayerTags);
-}
-void CPlayerlistUtils::AddTag(int iIndex, int iID, bool bSave, const char* sName)
-{
-	AddTag(iIndex, iID, bSave, sName, m_mPlayerTags);
-}
-
-void CPlayerlistUtils::RemoveTag(uint32_t uAccountID, int iID, bool bSave, const char* sName, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	if (!uAccountID)
-		return;
-
-	auto& vTags = mPlayerTags[uAccountID];
-	for (auto it = vTags.begin(); it != vTags.end(); it++)
-	{
-		if (iID == *it)
-		{
-			vTags.erase(it);
-			m_bSave = bSave;
-			if (auto pTag = GetTag(iID); pTag && sName)
-				F::Output.TagsChanged(sName, "Removed", pTag->m_tColor.ToHexA().c_str(), pTag->m_sName.c_str());
-			break;
-		}
-	}
-	if (vTags.empty())
-		mPlayerTags.erase(uAccountID);
-}
-void CPlayerlistUtils::RemoveTag(int iIndex, int iID, bool bSave, const char* sName, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	RemoveTag(GetAccountID(iIndex), iID, bSave, sName, mPlayerTags);
-}
-void CPlayerlistUtils::RemoveTag(uint32_t uAccountID, int iID, bool bSave, const char* sName)
-{
-	RemoveTag(uAccountID, iID, bSave, sName, m_mPlayerTags);
-}
-void CPlayerlistUtils::RemoveTag(int iIndex, int iID, bool bSave, const char* sName)
-{
-	RemoveTag(iIndex, iID, bSave, sName, m_mPlayerTags);
-}
-
-bool CPlayerlistUtils::HasTags(uint32_t uAccountID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	if (!uAccountID)
-		return false;
-
-	return !mPlayerTags[uAccountID].empty();
-}
-bool CPlayerlistUtils::HasTags(int iIndex, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	return HasTags(GetAccountID(iIndex), mPlayerTags);
-}
-bool CPlayerlistUtils::HasTags(uint32_t uAccountID)
-{
-	return HasTags(uAccountID, m_mPlayerTags);
-}
-bool CPlayerlistUtils::HasTags(int iIndex)
-{
-	return HasTags(iIndex, m_mPlayerTags);
-}
-
-bool CPlayerlistUtils::HasTag(uint32_t uAccountID, int iID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	if (!uAccountID)
-		return false;
-
-	auto it = std::ranges::find_if(mPlayerTags[uAccountID], [iID](const auto& _iID) { return iID == _iID; });
-	return it != mPlayerTags[uAccountID].end();
-}
-bool CPlayerlistUtils::HasTag(int iIndex, int iID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	return HasTag(GetAccountID(iIndex), iID, mPlayerTags);
-}
-bool CPlayerlistUtils::HasTag(uint32_t uAccountID, int iID)
-{
-	return HasTag(uAccountID, iID, m_mPlayerTags);
-}
-bool CPlayerlistUtils::HasTag(int iIndex, int iID)
-{
-	return HasTag(iIndex, iID, m_mPlayerTags);
-}
-
-
-
-int CPlayerlistUtils::GetPriority(uint32_t uAccountID, bool bCache)
-{
-	if (bCache)
-		return H::Entities.GetPriority(uAccountID);
-
-	const int iDefault = m_vTags[TagToIndex(DEFAULT_TAG)].m_iPriority;
-	if (!uAccountID)
-		return iDefault;
-
-	if (HasTag(uAccountID, TagToIndex(IGNORED_TAG)))
-		return m_vTags[TagToIndex(IGNORED_TAG)].m_iPriority;
-
-	std::vector<int> vPriorities;
-	if (m_mPlayerTags.contains(uAccountID))
-	{
-		for (auto& iID : m_mPlayerTags[uAccountID])
-		{
-			auto pTag = GetTag(iID);
-			if (pTag && !pTag->m_bLabel)
-				vPriorities.push_back(pTag->m_iPriority);
-		}
-	}
-	if (H::Entities.IsFriend(uAccountID))
-	{
-		auto& tTag = m_vTags[TagToIndex(FRIEND_TAG)];
-		if (!tTag.m_bLabel)
-			vPriorities.push_back(tTag.m_iPriority);
-	}
-	if (H::Entities.InParty(uAccountID))
-	{
-		auto& tTag = m_vTags[TagToIndex(PARTY_TAG)];
-		if (!tTag.m_bLabel)
-			vPriorities.push_back(tTag.m_iPriority);
-	}
-	if (H::Entities.IsF2P(uAccountID))
-	{
-		auto& tTag = m_vTags[TagToIndex(F2P_TAG)];
-		if (!tTag.m_bLabel)
-			vPriorities.push_back(tTag.m_iPriority);
-	}
-	if (vPriorities.empty())
-		return iDefault;
-
-	std::sort(vPriorities.begin(), vPriorities.end(), std::greater<int>());
-	return vPriorities.front();
-}
-int CPlayerlistUtils::GetPriority(int iIndex, bool bCache)
-{
-	if (bCache)
-		return H::Entities.GetPriority(iIndex);
-
-	return GetPriority(GetAccountID(iIndex));
-}
-
-PriorityLabel_t* CPlayerlistUtils::GetSignificantTag(uint32_t uAccountID, int iMode)
-{
-	if (!uAccountID)
-		return nullptr;
-
-	std::vector<PriorityLabel_t*> vTags;
-	if (!iMode || iMode == 1)
-	{
-		if (HasTag(uAccountID, TagToIndex(IGNORED_TAG)))
-			return &m_vTags[TagToIndex(IGNORED_TAG)];
-
-		if (m_mPlayerTags.contains(uAccountID))
-		{
-			for (auto& iID : m_mPlayerTags[uAccountID])
-			{
-				PriorityLabel_t* pTag = GetTag(iID);
-				if (pTag && !pTag->m_bLabel)
-					vTags.push_back(pTag);
-			}
-		}
-		if (H::Entities.IsFriend(uAccountID))
-		{
-			auto pTag = &m_vTags[TagToIndex(FRIEND_TAG)];
-			if (!pTag->m_bLabel)
-				vTags.push_back(pTag);
-		}
-		if (H::Entities.InParty(uAccountID))
-		{
-			auto pTag = &m_vTags[TagToIndex(PARTY_TAG)];
-			if (!pTag->m_bLabel)
-				vTags.push_back(pTag);
-		}
-		if (H::Entities.IsF2P(uAccountID))
-		{
-			auto pTag = &m_vTags[TagToIndex(F2P_TAG)];
-			if (!pTag->m_bLabel)
-				vTags.push_back(pTag);
-		}
-	}
-	if ((!iMode || iMode == 2) && !vTags.size())
-	{
-		if (m_mPlayerTags.contains(uAccountID))
-		{
-			for (auto& iID : m_mPlayerTags[uAccountID])
-			{
-				PriorityLabel_t* pTag = GetTag(iID);
-				if (pTag && pTag->m_bLabel)
-					vTags.push_back(pTag);
-			}
-		}
-		if (H::Entities.IsFriend(uAccountID))
-		{
-			auto pTag = &m_vTags[TagToIndex(FRIEND_TAG)];
-			if (pTag->m_bLabel)
-				vTags.push_back(pTag);
-		}
-		if (H::Entities.InParty(uAccountID))
-		{
-			auto pTag = &m_vTags[TagToIndex(PARTY_TAG)];
-			if (pTag->m_bLabel)
-				vTags.push_back(pTag);
-		}
-		if (H::Entities.IsF2P(uAccountID))
-		{
-			auto pTag = &m_vTags[TagToIndex(F2P_TAG)];
-			if (pTag->m_bLabel)
-				vTags.push_back(pTag);
-		}
-	}
-	if (vTags.empty())
-		return nullptr;
-
-	std::sort(vTags.begin(), vTags.end(), [&](const PriorityLabel_t* a, const PriorityLabel_t* b) -> bool
-	{
-		// sort by priority if unequal
-		if (a->m_iPriority != b->m_iPriority)
-			return a->m_iPriority > b->m_iPriority;
-
-		return a->m_sName < b->m_sName;
-	});
-	return vTags.front();
-}
-PriorityLabel_t* CPlayerlistUtils::GetSignificantTag(int iIndex, int iMode)
-{
-	return GetSignificantTag(GetAccountID(iIndex), iMode);
-}
-
-bool CPlayerlistUtils::IsIgnored(uint32_t uAccountID)
-{
-	const int iPriority = GetPriority(uAccountID);
-	const int iIgnored = m_vTags[TagToIndex(IGNORED_TAG)].m_iPriority;
-	return iPriority <= iIgnored;
-}
-bool CPlayerlistUtils::IsIgnored(int iIndex)
-{
-	return IsIgnored(GetAccountID(iIndex));
-}
-
-bool CPlayerlistUtils::IsPrioritized(uint32_t uAccountID)
-{
-	if (!uAccountID)
-		return false;
-
-	const int iPriority = GetPriority(uAccountID);
-	const int iDefault = m_vTags[TagToIndex(DEFAULT_TAG)].m_iPriority;
-	return iPriority > iDefault;
-}
-bool CPlayerlistUtils::IsPrioritized(int iIndex)
-{
-	return IsPrioritized(GetAccountID(iIndex));
-}
-
-
-
-int CPlayerlistUtils::GetNameType(int iIndex)
-{
-	if (Vars::Visuals::UI::StreamerMode.Value)
-	{
-		if (iIndex == I::EngineClient->GetLocalPlayer())
-		{
-			if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::Local)
-				return NameTypeEnum::Local;
-		}
-		else if (H::Entities.IsFriend(iIndex))
-		{
-			if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::Friends)
-				return NameTypeEnum::Friend;
-		}
-		else if (H::Entities.InParty(iIndex))
-		{
-			if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::Party)
-				return NameTypeEnum::Party;
-		}
-		else if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::All)
-			return NameTypeEnum::Player;
-	}
-	if (const uint32_t uAccountID = GetAccountID(iIndex); uAccountID && GetPlayerAlias(uAccountID))
-		return NameTypeEnum::Custom;
-	return NameTypeEnum::None;
-}
-
-int CPlayerlistUtils::GetNameType(uint32_t uAccountID)
-{
-	if (Vars::Visuals::UI::StreamerMode.Value)
-	{
-		if (uAccountID == I::SteamUser->GetSteamID().GetAccountID())
-		{
-			if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::Local)
-				return NameTypeEnum::Local;
-		}
-		else if (H::Entities.IsFriend(uAccountID))
-		{
-			if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::Friends)
-				return NameTypeEnum::Friend;
-		}
-		else if (H::Entities.InParty(uAccountID))
-		{
-			if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::Party)
-				return NameTypeEnum::Party;
-		}
-		else if (Vars::Visuals::UI::StreamerMode.Value >= Vars::Visuals::UI::StreamerModeEnum::All)
-			return NameTypeEnum::Player;
-	}
-	if (GetPlayerAlias(uAccountID))
-		return NameTypeEnum::Custom;
-	return NameTypeEnum::None;
-}
-
-const char* CPlayerlistUtils::GetPlayerName(int iIndex, const char* sDefault, int* pType)
-{
-	int iType = GetNameType(iIndex);
-	if (pType) *pType = iType;
-
-	switch (iType)
-	{
-	case NameTypeEnum::Local:
-		return LOCAL;
-	case NameTypeEnum::Friend:
-		return FRIEND;
-	case NameTypeEnum::Party:
-		return PARTY;
-	case NameTypeEnum::Player:
-		if (auto pTag = GetSignificantTag(iIndex, 0))
-			return pTag->m_sName.c_str();
-		else if (auto pResource = H::Entities.GetResource(); pResource && pResource->m_bValid(iIndex))
-			return pResource->m_iTeam(I::EngineClient->GetLocalPlayer()) != pResource->m_iTeam(iIndex) ? ENEMY : TEAMMATE;
-		return PLAYER;
-	case NameTypeEnum::Custom:
-		if (auto sAlias = GetPlayerAlias(GetAccountID(iIndex)))
-			return sAlias->c_str();
-	}
-	return sDefault;
-}
-
-const char* CPlayerlistUtils::GetPlayerName(uint32_t uAccountID, const char* sDefault, int* pType)
-{
-	int iType = GetNameType(uAccountID);
-	if (pType) *pType = iType;
-
-	switch (iType)
-	{
-	case NameTypeEnum::Local:
-		return LOCAL;
-	case NameTypeEnum::Friend:
-		return FRIEND;
-	case NameTypeEnum::Party:
-		return PARTY;
-	case NameTypeEnum::Player:
-		if (auto pTag = GetSignificantTag(uAccountID, 0))
-			return pTag->m_sName.c_str();
-		else if (auto pResource = H::Entities.GetResource(); (iType = GetIndex(uAccountID)) && pResource && pResource->m_bValid(iType))
-			return pResource->m_iTeam(I::EngineClient->GetLocalPlayer()) != pResource->m_iTeam(iType) ? ENEMY : TEAMMATE;
-		return PLAYER;
-	case NameTypeEnum::Custom:
-		if (auto sAlias = GetPlayerAlias(uAccountID))
-			return sAlias->c_str();
-	}
-	return sDefault;
-}
-
-const char* CPlayerlistUtils::GetPlayerName(int iIndex)
-{
 	auto pResource = H::Entities.GetResource();
-	return pResource && pResource->IsValid(iIndex) ? pResource->GetName(iIndex) : PLAYER_ERROR_NAME;
+	if (pResource && !pResource->m_bAlive(iIndex))
+		tColor = tColor.Lerp({ 127, 127, 127, tColor.a }, 0.5f);
 }
 
-const char* CPlayerlistUtils::GetPlayerName(uint32_t uAccountID)
+MAKE_HOOK(CTFPlayerPanel_GetTeam, S::CTFPlayerPanel_GetTeam(), int,
+	void* rcx)
 {
-	auto pResource = H::Entities.GetResource();
-	int iIndex = GetIndex(uAccountID);
-	return pResource && pResource->IsValid(iIndex) ? pResource->GetName(iIndex) : PLAYER_ERROR_NAME;
-}
+	DEBUG_RETURN(CTFPlayerPanel_GetTeam, rcx);
 
+	const auto dwRetAddr = uintptr_t(_ReturnAddress());
+	const auto dwDesired = S::CTFTeamStatusPlayerPanel_Update_GetTeam_Call();
 
+	int iReturn = CALL_ORIGINAL(rcx);
 
-void CPlayerlistUtils::Store()
-{
-	static Timer tTimer = {};
-	if (!tTimer.Run(1.f))
-		return;
-
-	std::lock_guard tLock(F::Menu.m_tMutex);
-	m_vPlayerCache.clear();
-
-	auto pResource = H::Entities.GetResource();
-	if (!pResource)
-		return;
-
-	for (int n = 1; n <= I::EngineClient->GetMaxClients(); n++)
+	if (auto pResource = H::Entities.GetResource(); dwRetAddr == dwDesired && pResource)
 	{
-		if (!pResource->m_bValid(n) || !pResource->m_bConnected(n))
-			continue;
+		s_iPlayerIndex = *reinterpret_cast<int*>(uintptr_t(rcx) + 612);
 
-		uint32_t uAccountID = pResource->m_iAccountID(n);
-		m_vPlayerCache.emplace_back(
-			pResource->GetName(n),
-			uAccountID,
-			pResource->m_iUserID(n),
-			pResource->m_iTeam(n),
-			pResource->m_bAlive(n),
-			n == I::EngineClient->GetLocalPlayer(),
-			pResource->IsFakePlayer(n),
-			H::Entities.IsFriend(uAccountID),
-			H::Entities.InParty(uAccountID),
-			H::Entities.IsF2P(uAccountID),
-			H::Entities.GetLevel(uAccountID),
-			H::Entities.GetParty(uAccountID)
-		);
+		int iLocalTeam = pResource->m_iTeam(I::EngineClient->GetLocalPlayer());
+
+		if (Vars::Visuals::UI::RevealScoreboard.Value && !SDK::CleanScreenshot())
+			iReturn = iLocalTeam;
+		
+		if (auto pHealthBar = *reinterpret_cast<void**>(uintptr_t(rcx) + 720);
+			pHealthBar && U::Memory.CallVirtual<34, bool>(pHealthBar) != (iReturn == iLocalTeam))
+			*reinterpret_cast<int*>(uintptr_t(rcx) + 656) = -1;
 	}
+
+	return iReturn;
+}
+
+MAKE_HOOK(vgui_Panel_SetBgColor, S::vgui_Panel_SetBgColor(), void,
+	void* rcx, Color_t color)
+{
+	DEBUG_RETURN(CTFPlayerPanel_GetTeam, rcx, color);
+
+	const auto dwRetAddr = uintptr_t(_ReturnAddress());
+	const auto dwDesired = S::CTFTeamStatusPlayerPanel_Update_SetBgColor_Call();
+
+	if (dwRetAddr == dwDesired && Vars::Visuals::UI::ScoreboardColors.Value && !SDK::CleanScreenshot())
+		SetScoreboardColor(s_iPlayerIndex, color);
+
+	CALL_ORIGINAL(rcx, color);
+}
+
+MAKE_HOOK(CTFTeamStatus_OnTick, S::CTFTeamStatus_OnTick(), void,
+	void* rcx)
+{
+	DEBUG_RETURN(CTFTeamStatus_OnTick, rcx);
+
+	s_pTeamStatus = rcx;
+
+	CALL_ORIGINAL(rcx);
+}
+
+MAKE_HOOK(CVGui_RunFrame, S::CVGui_RunFrame(), void,
+	void* rcx)
+{
+	DEBUG_RETURN(CVGui_RunFrame, rcx);
+
+	if (!s_pTeamStatus)
+		return CALL_ORIGINAL(rcx);
+
+	static bool bStaticMod = false;
+	const bool bLastMod = bStaticMod;
+	const bool bCurrMod = bStaticMod = (Vars::Visuals::UI::RevealScoreboard.Value || Vars::Visuals::UI::ScoreboardColors.Value) && !SDK::CleanScreenshot();
+
+	if (bCurrMod != bLastMod)
+		S::CTFTeamStatus_OnTick.Call<void>(s_pTeamStatus);
+
+	CALL_ORIGINAL(rcx);
 }
