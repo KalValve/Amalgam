@@ -40,19 +40,11 @@ set "GIT_CONFIG_COUNT=1"
 set "GIT_CONFIG_KEY_0=http.extraheader"
 set "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic %GITHUB_AUTH%"
 
-echo [2/5] Stashing changes...
-git stash push --include-untracked -m "Auto-push temporary stash"
-echo Stash exit code: %errorlevel%
-
-echo [3/5] Pulling remote changes...
+echo [2/3] Pulling remote changes...
 git pull --rebase origin master
 if errorlevel 1 goto :failed
 
-echo [4/5] Restoring stashed changes...
-git stash pop
-if errorlevel 1 goto :failed
-
-echo [5/5] Pushing changes...
+echo [3/3] Pushing changes...
 git push origin master
 if errorlevel 1 goto :failed
 
