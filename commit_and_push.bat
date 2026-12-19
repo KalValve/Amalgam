@@ -26,9 +26,25 @@ if errorlevel 1 goto :failed
 
 
 :push
-echo [1/5] Encoding PAT...
+echo [1/3] Preparing GitHub authentication...
 
-for /f "delims=" %%A in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(('x-access-token:' + $env:GITHUB_TOKEN)))"') do set "GITHUB_AUTH=%%A"
+if not defined GITHUB_USERNAME set /p "GITHUB_USERNAME=GitHub username: "
+if not defined GITHUB_USERNAME (
+    echo GitHub username missing.
+    goto :failed
+)
+
+if exist "%~dp0token.txt" (
+    set "GITHUB_TOKEN="
+    set /p "GITHUB_TOKEN=" < "%~dp0token.txt"
+)
+
+if not defined GITHUB_TOKEN (
+    echo GitHub token missing. Set GITHUB_TOKEN or add it to token.txt.
+    goto :failed
+)
+
+for /f "delims=" %%A in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(($env:GITHUB_USERNAME + ':' + $env:GITHUB_TOKEN)))"') do set "GITHUB_AUTH=%%A"
 
 if not defined GITHUB_AUTH (
     echo Failed to encode GitHub token.
